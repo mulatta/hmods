@@ -10,6 +10,7 @@ const LABELS = { claude: "Claude", codex: "Codex" };
 const REFRESH_EVERY = 10;
 const ROW = 16;
 const now = () => Math.floor(Date.now() / 1000);
+const loginExpired = (error) => /401|token_expired|not logged in/i.test(error);
 
 function span(secs) {
   if (secs < 3600) return `${Math.max(1, Math.round(secs / 60))}m`;
@@ -67,12 +68,13 @@ export default class Usage extends View {
         };
       });
       const stale = limits.length > 0 && limits.every((l) => l.pct == null);
+      const failure = a.error ? (loginExpired(a.error) ? "login expired" : "ask failed") : null;
       // A session's report stands in when the agent could not be asked; it knows less.
-      const note = stale || !limits.length
+      const note = [failure, stale || !limits.length
         ? (age != null ? `last report ${span(age)} ago` : "no report")
         : a.source === "terminal"
           ? `from a session · ${span(age)} ago`
-          : age >= 1500 ? `asked ${span(age)} ago` : "";
+          : age >= 1500 ? `asked ${span(age)} ago` : ""].filter(Boolean).join(" · ");
       return { label: LABELS[a.agent] ?? a.agent, limits: stale ? [] : limits, note };
     });
   }
