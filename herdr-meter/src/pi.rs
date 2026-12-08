@@ -74,8 +74,8 @@ pub fn snapshot(turn: &Turn, terminal: &str, now: i64, prev: Option<&Snapshot>) 
         updated_at: now,
         cache,
         limits: Vec::new(),
-        #[allow(clippy::cast_precision_loss)]
         limits_at: None,
+        #[allow(clippy::cast_precision_loss)]
         context: turn.context_tokens.map(|tokens| Context {
             tokens: Some(tokens),
             used_pct: turn
