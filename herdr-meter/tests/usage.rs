@@ -223,3 +223,62 @@ fn an_old_answer_gives_way_to_a_newer_terminal_report() {
     assert_eq!(claude["source"], "terminal");
     assert_eq!(claude["limits"][0]["usedPct"], 55.0);
 }
+
+fn failed_account(agent: &str, at: i64) -> Account {
+    Account {
+        v: VERSION,
+        agent: agent.into(),
+        updated_at: Some(at - 40_000),
+        attempted_at: at,
+        failures: 12,
+        error: Some(format!("{agent}: 401 Unauthorized")),
+        plan: None,
+        limits: Vec::new(),
+    }
+}
+
+fn refresh_after_failure(name: &str, agent: &str, login: &str, written: Option<u64>) -> Value {
+    let state = temp_dir(name);
+    let bin = temp_dir(&format!("{name}-bin"));
+    let home = temp_dir(&format!("{name}-home"));
+    agents(&bin);
+    Store::new(state.join("herdr-meter"))
+        .write_account(&failed_account(agent, now() - 60))
+        .unwrap();
+    let file = std::fs::File::create(home.join(login)).unwrap();
+    if let Some(secs_ago) = written {
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(secs_ago);
+        file.set_modified(at).unwrap();
+    }
+    let out = run_env(
+        &state,
+        &[
+            ("PATH", bin.to_str().unwrap()),
+            ("CODEX_HOME", home.to_str().unwrap()),
+            ("CLAUDE_CONFIG_DIR", home.to_str().unwrap()),
+        ],
+        &["usage", "--refresh", "--json"],
+    );
+    let got: Vec<Value> = serde_json::from_str(&out).unwrap();
+    got.into_iter().find(|a| a["agent"] == agent).unwrap()
+}
+
+#[test]
+fn a_new_codex_login_ends_the_wait_after_failures() {
+    let codex = refresh_after_failure("usage-relogin-codex", "codex", "auth.json", None);
+    assert_eq!(codex["error"], Value::Null);
+    assert_eq!(codex["plan"], "prolite");
+}
+
+#[test]
+fn a_new_claude_login_file_ends_the_wait_after_failures() {
+    let claude = refresh_after_failure("usage-relogin-claude", "claude", ".credentials.json", None);
+    assert_eq!(claude["error"], Value::Null);
+    assert_eq!(claude["plan"], "max");
+}
+
+#[test]
+fn an_unchanged_login_keeps_the_wait_after_failures() {
+    let codex = refresh_after_failure("usage-no-relogin", "codex", "auth.json", Some(3600));
+    assert!(codex["error"].as_str().unwrap().contains("401"));
+}

@@ -1,10 +1,11 @@
 //! Each account's rate limits, asked of the agent's own program so that `hmeter` never holds a token.
 
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -37,11 +38,32 @@ pub struct Account {
 
 impl Account {
     fn due(&self, now: i64) -> bool {
+        if self.failures > 0
+            && login_changed_at(&self.agent).is_some_and(|at| at >= self.attempted_at)
+        {
+            return true;
+        }
         let wait = MIN_INTERVAL_SECS
             .saturating_mul(1_i64 << self.failures.min(8))
             .min(MAX_INTERVAL_SECS);
         now - self.attempted_at >= wait
     }
+}
+
+fn login_changed_at(agent: &str) -> Option<i64> {
+    let (dir_var, default_dir, file) = match agent {
+        "codex" => ("CODEX_HOME", ".codex", "auth.json"),
+        "claude" => ("CLAUDE_CONFIG_DIR", ".claude", ".credentials.json"),
+        _ => return None,
+    };
+    let path = std::env::var_os(dir_var)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(default_dir)))?
+        .join(file);
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    let secs = modified.duration_since(UNIX_EPOCH).ok()?.as_secs();
+    i64::try_from(secs).ok()
 }
 
 /// Days since the epoch for a civil date (Howard Hinnant's `days_from_civil`).
