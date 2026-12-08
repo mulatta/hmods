@@ -82,6 +82,7 @@ const urgent = (ttl) => Math.min(120, ttl / 10);
 const COLD = "#6c7086"; // Catppuccin Mocha overlay0: a cache known to have expired
 const NOTICE_TOKENS = 50000; // smaller caches are cheap to rebuild, so they stay quiet
 const TTL = { "5m": 300, "1h": 3600 };
+const HMETER_AGENT_BY_APP = { "claude-code": "claude" };
 
 function mix(a, b, f) {
   const c = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
@@ -152,10 +153,15 @@ export default class Agents extends View {
     return at ? Math.max(0, at - now) : 0;
   }
 
+  ownRecord(a) {
+    const r = this.hmeter.get(a.address);
+    return r && (!a.app || r.agent === (HMETER_AGENT_BY_APP[a.app] ?? a.app)) ? r : null;
+  }
+
   // The cache an idle or done agent still holds, or null.
   warm(a, now) {
     if (a.status !== "idle" && a.status !== "done") return null;
-    const r = this.hmeter.get(a.address);
+    const r = this.ownRecord(a);
     const left = this.left(r, now);
     if (!left) return null;
     const ttl = TTL[r.cache.ttl] ?? Math.max(left, 300);
@@ -165,7 +171,7 @@ export default class Agents extends View {
   // The record of an idle or done agent whose cache has expired, or null.
   cold(a, now) {
     if (a.status !== "idle" && a.status !== "done") return null;
-    const r = this.hmeter.get(a.address);
+    const r = this.ownRecord(a);
     return r?.cache?.expiresAt && r.cache.expiresAt <= now ? r : null;
   }
 
@@ -177,7 +183,7 @@ export default class Agents extends View {
       if (this.noticed.has(key)) continue;
       this.noticed.add(key);
       notify({
-        title: `${a.space_name || a.address} · cache expires in ${Math.ceil(w.left / 60)}m`,
+        title: `${this.noticeLabels?.get(a.address) || a.space_name || a.address} · cache expires in ${Math.ceil(w.left / 60)}m`,
         body: `${w.r.model ?? a.program?.name ?? "agent"} · ${tokens(w.r.cache.atStakeTokens)} tokens cached`,
         level: "warning",
         action: { name: "pane.focus", args: { terminal: a.address } },
@@ -299,7 +305,7 @@ export default class Agents extends View {
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
       // The address lets the mark show the sub-agent's own cache, as a top-level row does.
-      .child(this.status(t, { status: st, address: k.address }, compact));
+      .child(this.status(t, { status: st, address: k.address, app: k.app }, compact));
   }
 
   // compact: a ! for blocked where a header already says "Needs you".
@@ -405,6 +411,7 @@ export default class Agents extends View {
     for (const a of list) {
       if (detail.get(a.address) == null && seen[`${a.space_name}\u0000`] > 1) detail.set(a.address, label(a));
     }
+    this.noticeLabels = new Map(list.map((a) => [a.address, [a.space_name, detail.get(a.address)].filter(Boolean).join(" · ")]));
 
     const row = (a, i, subs = []) => {
       const pic = icon(a.program, 16, t.foreground);
