@@ -7,6 +7,7 @@ use std::io::{Read, Seek, SeekFrom};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::account::epoch;
 use crate::fmt::span;
 use crate::snapshot::{Cache, Certainty, Context, FALLBACK_TTL_SECS, Limit, Snapshot, VERSION};
 
@@ -89,6 +90,7 @@ pub fn descends_from(parents: &HashMap<u32, u32>, mut pid: u32, root: u32) -> bo
 #[derive(Debug, Default)]
 pub struct Rollout {
     pub limits: Vec<Limit>,
+    pub observed_at: Option<i64>,
     pub context_window: Option<u64>,
 }
 
@@ -111,10 +113,8 @@ impl Rollout {
         file.read_to_end(&mut tail).ok()?;
         let tail = String::from_utf8_lossy(&tail);
         let line = tail.lines().rev().find(|l| l.contains("\"rate_limits\""))?;
-        let payload = serde_json::from_str::<Value>(line)
-            .ok()?
-            .get("payload")?
-            .clone();
+        let event = serde_json::from_str::<Value>(line).ok()?;
+        let payload = event.get("payload")?.clone();
 
         // Codex does not say which slot is the weekly one; the window length does.
         let mut limits: Vec<Limit> = ["primary", "secondary"]
@@ -133,6 +133,7 @@ impl Rollout {
         limits.sort_by_key(|l| l.window_minutes.unwrap_or(u32::MAX));
         Some(Self {
             limits,
+            observed_at: event["timestamp"].as_str().and_then(epoch),
             context_window: payload["info"]["model_context_window"].as_u64(),
         })
     }
@@ -196,6 +197,7 @@ pub fn snapshot(
             || prev.map(|p| p.limits.clone()).unwrap_or_default(),
             |r| r.limits.clone(),
         ),
+        limits_at: rollout.map_or_else(|| prev.and_then(|p| p.limits_at), |r| r.observed_at),
         context,
         cost_usd: None,
     })

@@ -39,6 +39,7 @@ fn snapshot(terminal: &str, expires_at: i64) -> Snapshot {
                 resets_at: Some(now() - 1),
             },
         ],
+        limits_at: None,
         context: None,
         cost_usd: None,
     }

@@ -77,7 +77,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// Epoch seconds for an RFC 3339 time such as `2026-11-12T09:40:00.446010+00:00`.
-fn epoch(text: &str) -> Option<i64> {
+pub(crate) fn epoch(text: &str) -> Option<i64> {
     let (date, time) = text.split_once('T')?;
     let mut date = date.split('-').map(str::parse::<i64>);
     let (year, month, day) = (date.next()?.ok()?, date.next()?.ok()?, date.next()?.ok()?);

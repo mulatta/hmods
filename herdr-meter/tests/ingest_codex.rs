@@ -52,6 +52,7 @@ fn completed_request_estimates_expiry_and_reads_windows_from_rollout() {
         .map(|l| (l.window_minutes, l.used_pct, l.resets_at))
         .collect();
     assert_eq!(windows, [(Some(10080), 2.0, Some(1_794_387_269))]);
+    assert_eq!(snap.limits_at, Some(1_794_027_146));
     let context = snap.context.unwrap();
     assert_eq!(context.tokens, Some(84058));
     assert_eq!(context.used_pct.map(f64::round), Some(33.0));

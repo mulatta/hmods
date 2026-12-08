@@ -170,6 +170,7 @@ fn terminal_snapshot(agent: &str, updated_at: i64) -> Snapshot {
             used_pct: 41.0,
             resets_at: Some(updated_at + 3600),
         }],
+        limits_at: None,
         context: None,
         cost_usd: None,
     }
@@ -281,4 +282,27 @@ fn a_new_claude_login_file_ends_the_wait_after_failures() {
 fn an_unchanged_login_keeps_the_wait_after_failures() {
     let codex = refresh_after_failure("usage-no-relogin", "codex", "auth.json", Some(3600));
     assert!(codex["error"].as_str().unwrap().contains("401"));
+}
+
+#[test]
+fn a_session_that_resends_old_windows_gives_way_to_one_that_saw_them_later() {
+    let state = temp_dir("usage-limits-age");
+    let store = Store::new(state.join("herdr-meter"));
+    let t = now();
+    let mut stale = terminal_snapshot("codex", t - 10);
+    stale.terminal = "t1".into();
+    stale.limits_at = Some(t - 4 * 3600);
+    stale.limits[0].used_pct = 32.0;
+    let mut current = terminal_snapshot("codex", t - 120);
+    current.terminal = "t2".into();
+    current.limits[0].used_pct = 51.0;
+    store.write(&stale).unwrap();
+    store.write(&current).unwrap();
+
+    let empty = temp_dir("usage-limits-age-bin");
+    let got = usage(&state, &empty, &["usage", "--json"]);
+    let codex = got.iter().find(|a| a["agent"] == "codex").unwrap();
+    assert_eq!(codex["source"], "terminal");
+    assert_eq!(codex["limits"][0]["usedPct"], 51.0);
+    assert_eq!(codex["updatedAt"], t - 120);
 }

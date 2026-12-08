@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::account::AGENTS;
 use crate::fmt::{span, window_label};
-use crate::snapshot::{Limit, Store};
+use crate::snapshot::{Limit, Snapshot, Store};
 
 /// An answer this old is taken as the question no longer working.
 const FRESH_SECS: i64 = 1800;
@@ -35,11 +35,12 @@ pub fn resolve(store: &Store, now: i64) -> Vec<Usage> {
             let seen = sessions
                 .iter()
                 .filter(|s| s.agent == agent && !s.limits.is_empty())
-                .max_by_key(|s| s.updated_at);
+                .max_by_key(|s| s.limits_seen_at());
+            let seen_at = seen.map(Snapshot::limits_seen_at);
             let error = account.as_ref().and_then(|a| a.error.clone());
             // The answer covers every session and model, so it wins while it is being renewed.
-            let use_account = match (asked, seen) {
-                (Some(asked), Some(seen)) => now - asked <= FRESH_SECS || asked >= seen.updated_at,
+            let use_account = match (asked, seen_at) {
+                (Some(asked), Some(seen_at)) => now - asked <= FRESH_SECS || asked >= seen_at,
                 (Some(_), None) => true,
                 (None, _) => false,
             };
@@ -55,7 +56,7 @@ pub fn resolve(store: &Store, now: i64) -> Vec<Usage> {
                 (_, Some(seen)) => Usage {
                     agent,
                     source: Some("terminal"),
-                    updated_at: Some(seen.updated_at),
+                    updated_at: seen_at,
                     error,
                     plan: None,
                     limits: seen.limits.clone(),

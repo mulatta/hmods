@@ -25,6 +25,8 @@ pub struct Snapshot {
     pub updated_at: i64,
     pub cache: Option<Cache>,
     pub limits: Vec<Limit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits_at: Option<i64>,
     pub context: Option<Context>,
     pub cost_usd: Option<f64>,
 }
@@ -64,6 +66,13 @@ pub struct Limit {
     pub window_minutes: Option<u32>,
     pub used_pct: f64,
     pub resets_at: Option<i64>,
+}
+
+impl Snapshot {
+    #[must_use]
+    pub fn limits_seen_at(&self) -> i64 {
+        self.limits_at.unwrap_or(self.updated_at)
+    }
 }
 
 impl Limit {

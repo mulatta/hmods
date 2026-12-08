@@ -200,6 +200,7 @@ pub fn snapshot(status: &Status, terminal: &str, now: i64) -> Snapshot {
             last_miss_cause: c.last_miss_cause.as_ref().map(|m| m.causes.join("+")),
         }),
         limits: status.limits(),
+        limits_at: None,
         context: status.context_window.as_ref().map(|cw| Context {
             tokens: status.context_tokens(),
             used_pct: cw.used_percentage,
