@@ -52,9 +52,11 @@ For Codex, add a hook to `~/.codex/hooks.json`:
 ] } }
 ```
 
-Run Codex with `-c daemon_auto_start=false`. Under Codex's shared app-server
-daemon, a hook gets the terminal id of the daemon, not of the session that
-made the request.
+Run Codex with `-c features.daemon_auto_start=false`, or set
+`daemon_auto_start = false` under `[features]` in `~/.codex/config.toml`.
+Codex ignores a top-level `daemon_auto_start`. Under Codex's shared
+app-server daemon, a hook gets the terminal id of the daemon, not of the
+session that made the request.
 
 For Pi, install the extension in `herdr-meter/pi/`. It sends each turn to
 `hmeter ingest pi` and shows the time left on the cache in the footer. From a
