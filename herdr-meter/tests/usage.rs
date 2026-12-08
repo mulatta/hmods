@@ -183,7 +183,7 @@ fn failed_refresh_falls_back_to_what_a_terminal_reported() {
     program(
         &bin,
         "claude",
-        "echo '{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"error\":\"not logged in\"}}'\n",
+        "read -r _\necho '{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"error\":\"not logged in\"}}'\n",
     );
     let store = Store::new(state.join("herdr-meter"));
     store
